@@ -340,6 +340,9 @@ class TakenRecord {
       );
 }
 
+const String kVoiceGenderFemale = 'female';
+const String kVoiceGenderMale = 'male';
+
 class AppData {
   final List<Medication> medications;
   /// "yyyy-MM-dd" -> içilen ilaç kayıtları
@@ -347,6 +350,7 @@ class AppData {
   final bool remindersEnabled;
   final bool voiceEnabled;
   final String voiceTemplate;
+  final String voiceGender;
   final bool onboardingCompleted;
 
   AppData({
@@ -355,6 +359,7 @@ class AppData {
     this.remindersEnabled = true,
     this.voiceEnabled = true,
     this.voiceTemplate = kDefaultVoiceTemplate,
+    this.voiceGender = kVoiceGenderFemale,
     this.onboardingCompleted = false,
   });
 
@@ -369,6 +374,7 @@ class AppData {
     bool? remindersEnabled,
     bool? voiceEnabled,
     String? voiceTemplate,
+    String? voiceGender,
     bool? onboardingCompleted,
   }) {
     return AppData(
@@ -377,6 +383,7 @@ class AppData {
       remindersEnabled: remindersEnabled ?? this.remindersEnabled,
       voiceEnabled: voiceEnabled ?? this.voiceEnabled,
       voiceTemplate: voiceTemplate ?? this.voiceTemplate,
+      voiceGender: voiceGender ?? this.voiceGender,
       onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
     );
   }
@@ -388,6 +395,7 @@ class AppData {
         'remindersEnabled': remindersEnabled,
         'voiceEnabled': voiceEnabled,
         'voiceTemplate': voiceTemplate,
+        'voiceGender': voiceGender,
         'onboardingCompleted': onboardingCompleted,
       };
 
@@ -418,12 +426,16 @@ class AppData {
         if (records.isNotEmpty) taken[k] = records;
       }
     });
+    final rawGender = json['voiceGender'] as String?;
+    final voiceGender =
+        rawGender == kVoiceGenderMale ? kVoiceGenderMale : kVoiceGenderFemale;
     return AppData(
       medications: meds,
       taken: taken,
       remindersEnabled: json['remindersEnabled'] as bool? ?? true,
       voiceEnabled: json['voiceEnabled'] as bool? ?? true,
       voiceTemplate: json['voiceTemplate'] as String? ?? kDefaultVoiceTemplate,
+      voiceGender: voiceGender,
       onboardingCompleted:
           json['onboardingCompleted'] as bool? ?? meds.isNotEmpty,
     );

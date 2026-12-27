@@ -5,11 +5,13 @@ import 'notifications.dart';
 
 class OnboardingScreen extends StatefulWidget {
   final String voiceTemplate;
+  final String voiceGender;
   final VoidCallback onComplete;
 
   const OnboardingScreen({
     super.key,
     required this.voiceTemplate,
+    this.voiceGender = kVoiceGenderFemale,
     required this.onComplete,
   });
 
@@ -82,7 +84,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       time: '08:00',
       note: 'aç karnına',
     );
-    await ReminderService.instance.speakNow(sample);
+    await ReminderService.instance.speakNow(
+      sample,
+      voiceGender: widget.voiceGender,
+    );
   }
 
   @override

@@ -26,7 +26,8 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "speakNow" -> {
                         val text = call.argument<String>("text") ?: ""
-                        VoiceSpeaker.speakPreview(applicationContext, text)
+                        val gender = call.argument<String>("gender") ?: "female"
+                        VoiceSpeaker.speakPreview(applicationContext, text, gender)
                         result.success(true)
                     }
                     "stopSpeaking" -> {
@@ -41,7 +42,8 @@ class MainActivity : FlutterActivity() {
                             val hour = (item["hour"] as? Number)?.toInt() ?: return@mapNotNull null
                             val minute = (item["minute"] as? Number)?.toInt() ?: return@mapNotNull null
                             val text = item["text"] as? String ?: return@mapNotNull null
-                            VoiceAlarm(id, weekday, hour, minute, text)
+                            val gender = item["gender"] as? String ?: "female"
+                            VoiceAlarm(id, weekday, hour, minute, text, gender)
                         }
                         VoiceAlarmScheduler.scheduleAll(applicationContext, alarms)
                         result.success(true)

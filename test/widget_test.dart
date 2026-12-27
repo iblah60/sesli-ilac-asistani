@@ -254,4 +254,54 @@ void main() {
     expect(find.textContaining('B12 Vitamini: 3 adet kaldı'), findsOneWidget);
     expect(find.text('Kalan: 3 adet'), findsOneWidget);
   });
+
+  test('Ses cinsiyeti (kadın/erkek) JSON ile kaydedilip geri yüklenir', () {
+    final maleData = AppData(
+      medications: const [],
+      taken: const {},
+      voiceGender: kVoiceGenderMale,
+    );
+    final restored = AppData.fromJson(maleData.toJson());
+    expect(restored.voiceGender, kVoiceGenderMale);
+
+    // Eski verilerde voiceGender yoksa varsayılan kadın olur
+    final legacy = AppData.fromJson(<String, dynamic>{
+      'medications': <dynamic>[],
+      'taken': <String, dynamic>{},
+    });
+    expect(legacy.voiceGender, kVoiceGenderFemale);
+  });
+
+  testWidgets('Bugün ekranında Kadın sesi ve Erkek sesi seçilebilir', (tester) async {
+    var data = AppData(
+      medications: const [],
+      taken: const {},
+      remindersEnabled: true,
+      voiceEnabled: true,
+      voiceGender: kVoiceGenderFemale,
+      onboardingCompleted: true,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StatefulBuilder(
+          builder: (context, setState) => TodayScreen(
+            data: data,
+            onUpdate: (next) => setState(() => data = next),
+            onAdd: () {},
+            onToggleReminders: () {},
+            onOpenPermissions: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kadın sesi'), findsOneWidget);
+    expect(find.text('Erkek sesi'), findsOneWidget);
+
+    await tester.tap(find.text('Erkek sesi'));
+    await tester.pumpAndSettle();
+    expect(data.voiceGender, kVoiceGenderMale);
+  });
 }

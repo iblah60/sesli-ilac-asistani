@@ -35,11 +35,13 @@ class _GroupDraft {
 class MedicationFormPage extends StatefulWidget {
   final Medication? existing;
   final String defaultVoiceTemplate;
+  final String voiceGender;
 
   const MedicationFormPage({
     super.key,
     this.existing,
     this.defaultVoiceTemplate = kDefaultVoiceTemplate,
+    this.voiceGender = kVoiceGenderFemale,
   });
 
   @override
@@ -283,7 +285,10 @@ class _MedicationFormPageState extends State<MedicationFormPage> {
       time: firstSlot.time,
       note: _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim(),
     );
-    await ReminderService.instance.speakNow(text);
+    await ReminderService.instance.speakNow(
+      text,
+      voiceGender: widget.voiceGender,
+    );
   }
 
   Future<String?> _pickTime(String initialTime) async {

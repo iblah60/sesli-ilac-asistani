@@ -141,11 +141,17 @@ class ReminderService {
     );
   }
 
-  Future<void> speakNow(String text) async {
+  Future<void> speakNow(
+    String text, {
+    String voiceGender = kVoiceGenderFemale,
+  }) async {
     final clean = text.trim();
     if (clean.isEmpty) return;
     try {
-      await _voiceChannel.invokeMethod('speakNow', {'text': clean});
+      await _voiceChannel.invokeMethod('speakNow', {
+        'text': clean,
+        'gender': voiceGender,
+      });
     } catch (_) {
       // Test veya desteklenmeyen platform
     }
@@ -216,6 +222,7 @@ class ReminderService {
               'hour': hour,
               'minute': minute,
               'text': message,
+              'gender': data.voiceGender,
             });
           }
         }

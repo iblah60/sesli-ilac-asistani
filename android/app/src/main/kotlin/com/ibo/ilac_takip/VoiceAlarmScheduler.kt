@@ -15,6 +15,7 @@ data class VoiceAlarm(
     val hour: Int,
     val minute: Int,
     val text: String,
+    val gender: String = "female",
 )
 
 object VoiceAlarmScheduler {
@@ -26,6 +27,7 @@ object VoiceAlarmScheduler {
     const val EXTRA_HOUR = "voice_alarm_hour"
     const val EXTRA_MINUTE = "voice_alarm_minute"
     const val EXTRA_TEXT = "voice_alarm_text"
+    const val EXTRA_GENDER = "voice_alarm_gender"
 
     fun scheduleAll(context: Context, alarms: List<VoiceAlarm>) {
         cancelAll(context)
@@ -87,6 +89,7 @@ object VoiceAlarmScheduler {
             putExtra(EXTRA_HOUR, alarm.hour)
             putExtra(EXTRA_MINUTE, alarm.minute)
             putExtra(EXTRA_TEXT, alarm.text)
+            putExtra(EXTRA_GENDER, alarm.gender)
         }
         val flags = baseFlags or PendingIntent.FLAG_IMMUTABLE
         return PendingIntent.getBroadcast(context, alarm.id, intent, flags)
@@ -132,6 +135,7 @@ object VoiceAlarmScheduler {
                     put("hour", a.hour)
                     put("minute", a.minute)
                     put("text", a.text)
+                    put("gender", a.gender)
                 }
             )
         }
@@ -156,6 +160,7 @@ object VoiceAlarmScheduler {
                         hour = obj.getInt("hour"),
                         minute = obj.getInt("minute"),
                         text = obj.getString("text"),
+                        gender = obj.optString("gender", "female"),
                     )
                 )
             }

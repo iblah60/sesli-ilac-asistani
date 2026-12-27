@@ -12,12 +12,20 @@ class VoiceReminderReceiver : BroadcastReceiver() {
         val hour = intent.getIntExtra(VoiceAlarmScheduler.EXTRA_HOUR, -1)
         val minute = intent.getIntExtra(VoiceAlarmScheduler.EXTRA_MINUTE, -1)
         val text = intent.getStringExtra(VoiceAlarmScheduler.EXTRA_TEXT) ?: ""
+        val gender = intent.getStringExtra(VoiceAlarmScheduler.EXTRA_GENDER) ?: "female"
 
         if (id >= 0 && weekday in 1..7 && hour in 0..23 && minute in 0..59 && text.isNotBlank()) {
             // Bir sonraki hafta için alarmı hemen yeniden kur
             VoiceAlarmScheduler.scheduleSingle(
                 context.applicationContext,
-                VoiceAlarm(id = id, weekday = weekday, hour = hour, minute = minute, text = text),
+                VoiceAlarm(
+                    id = id,
+                    weekday = weekday,
+                    hour = hour,
+                    minute = minute,
+                    text = text,
+                    gender = gender,
+                ),
                 forceNextWeek = true,
             )
         }
@@ -35,7 +43,7 @@ class VoiceReminderReceiver : BroadcastReceiver() {
         } catch (_: Exception) {
         }
 
-        VoiceSpeaker.speakForAlarm(context.applicationContext, text) {
+        VoiceSpeaker.speakForAlarm(context.applicationContext, text, gender) {
             try {
                 if (wakeLock?.isHeld == true) {
                     wakeLock.release()

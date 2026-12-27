@@ -255,6 +255,7 @@ Future<void> openMedForm(
       builder: (_) => MedicationFormPage(
         existing: existing,
         defaultVoiceTemplate: data.voiceTemplate,
+        voiceGender: data.voiceGender,
       ),
     ),
   );
@@ -277,6 +278,7 @@ Future<void> openVoiceTemplateSheet(
   final controller = TextEditingController(text: data.voiceTemplate);
   final sampleMed = data.medications.firstOrNull;
   final sampleSlot = sampleMed?.schedule.values.expand((e) => e).firstOrNull;
+  var selectedGender = data.voiceGender;
 
   await showModalBottomSheet<void>(
     context: context,
@@ -327,6 +329,33 @@ Future<void> openVoiceTemplateSheet(
                     style: Theme.of(ctx).textTheme.bodySmall,
                   ),
                   const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Text(
+                        'Ses seçimi:',
+                        style: Theme.of(ctx).textTheme.labelLarge,
+                      ),
+                      const SizedBox(width: 10),
+                      ChoiceChip(
+                        avatar: const Icon(Icons.woman_outlined, size: 18),
+                        label: const Text('Kadın'),
+                        selected: selectedGender == kVoiceGenderFemale,
+                        onSelected: (_) => setModalState(
+                          () => selectedGender = kVoiceGenderFemale,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ChoiceChip(
+                        avatar: const Icon(Icons.man_outlined, size: 18),
+                        label: const Text('Erkek'),
+                        selected: selectedGender == kVoiceGenderMale,
+                        onSelected: (_) => setModalState(
+                          () => selectedGender = kVoiceGenderMale,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
                   TextField(
                     controller: controller,
                     maxLines: 3,
@@ -374,7 +403,10 @@ Future<void> openVoiceTemplateSheet(
                   Row(
                     children: [
                       OutlinedButton.icon(
-                        onPressed: () => ReminderService.instance.speakNow(preview),
+                        onPressed: () => ReminderService.instance.speakNow(
+                          preview,
+                          voiceGender: selectedGender,
+                        ),
                         icon: const Icon(Icons.volume_up_outlined, size: 18),
                         label: const Text('Sesi Test Et'),
                       ),
@@ -395,6 +427,7 @@ Future<void> openVoiceTemplateSheet(
                               voiceTemplate: trimmed.isEmpty
                                   ? kDefaultVoiceTemplate
                                   : trimmed,
+                              voiceGender: selectedGender,
                             ),
                           );
                           Navigator.of(ctx).pop();
@@ -589,16 +622,40 @@ class TodayScreen extends StatelessWidget {
                         ),
                       ],
                     ),
-                    if (data.voiceEnabled)
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: TextButton.icon(
-                          onPressed: () =>
-                              openVoiceTemplateSheet(context, data, onUpdate),
-                          icon: const Icon(Icons.edit_note_outlined, size: 18),
-                          label: const Text('Okunacak metni düzenle'),
-                        ),
+                    if (data.voiceEnabled) ...[
+                      const SizedBox(height: 4),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          ChoiceChip(
+                            visualDensity: VisualDensity.compact,
+                            avatar: const Icon(Icons.woman_outlined, size: 16),
+                            label: const Text('Kadın sesi'),
+                            selected: data.voiceGender == kVoiceGenderFemale,
+                            onSelected: (_) => onUpdate(
+                              data.copyWith(voiceGender: kVoiceGenderFemale),
+                            ),
+                          ),
+                          ChoiceChip(
+                            visualDensity: VisualDensity.compact,
+                            avatar: const Icon(Icons.man_outlined, size: 16),
+                            label: const Text('Erkek sesi'),
+                            selected: data.voiceGender == kVoiceGenderMale,
+                            onSelected: (_) => onUpdate(
+                              data.copyWith(voiceGender: kVoiceGenderMale),
+                            ),
+                          ),
+                          TextButton.icon(
+                            onPressed: () =>
+                                openVoiceTemplateSheet(context, data, onUpdate),
+                            icon: const Icon(Icons.edit_note_outlined, size: 18),
+                            label: const Text('Okunacak metni düzenle'),
+                          ),
+                        ],
                       ),
+                    ],
                   ],
                 ),
               ),

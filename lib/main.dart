@@ -57,7 +57,8 @@ class _IlacTakipAppState extends State<IlacTakipApp> with WidgetsBindingObserver
         !identical(prev.medications, next.medications) ||
         prev.remindersEnabled != next.remindersEnabled ||
         prev.voiceEnabled != next.voiceEnabled ||
-        prev.voiceTemplate != next.voiceTemplate;
+        prev.voiceTemplate != next.voiceTemplate ||
+        prev.voiceGender != next.voiceGender;
     setState(() => _data = next);
     Storage.save(next);
     if (scheduleChanged) {
@@ -80,6 +81,7 @@ class _IlacTakipAppState extends State<IlacTakipApp> with WidgetsBindingObserver
       MaterialPageRoute<void>(
         builder: (ctx) => OnboardingScreen(
           voiceTemplate: data.voiceTemplate,
+          voiceGender: data.voiceGender,
           onComplete: () => Navigator.of(ctx).pop(),
         ),
       ),
@@ -127,6 +129,7 @@ class _IlacTakipAppState extends State<IlacTakipApp> with WidgetsBindingObserver
           : !data.onboardingCompleted
               ? OnboardingScreen(
                   voiceTemplate: data.voiceTemplate,
+                  voiceGender: data.voiceGender,
                   onComplete: () => _update(
                     data.copyWith(onboardingCompleted: true),
                   ),
