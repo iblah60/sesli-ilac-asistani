@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'med_form.dart';
@@ -33,14 +34,48 @@ List<ScheduledItem> scheduledItemsFor(AppData data, DateTime date) {
 void toggleTaken(
   AppData data,
   DataUpdater onUpdate,
-  ScheduledItem item,
-) {
+  ScheduledItem item, {
+  BuildContext? context,
+}) {
   final key = dateKey(item.date);
   final current = List<TakenRecord>.from(data.taken[key] ?? const []);
   final idx = current.indexWhere((r) => r.slotKey == item.slotKey);
+  var meds = data.medications;
+  String? stockAlert;
+
   if (idx >= 0) {
-    current.removeAt(idx);
+    final removed = current.removeAt(idx);
+    if (removed.deductedStock != null && removed.deductedStock! > 0) {
+      final medIdx = meds.indexWhere((m) => m.id == removed.medicationId);
+      if (medIdx >= 0 && meds[medIdx].hasStock) {
+        final target = meds[medIdx];
+        final restored = target.effectiveRemaining + removed.deductedStock!;
+        final updatedList = List<Medication>.from(meds);
+        updatedList[medIdx] = target.copyWith(remainingStock: restored);
+        meds = updatedList;
+      }
+    }
   } else {
+    double? deducted;
+    final medIdx = meds.indexWhere((m) => m.id == item.med.id);
+    if (medIdx >= 0 && meds[medIdx].hasStock) {
+      final target = meds[medIdx];
+      final rem = target.effectiveRemaining;
+      final amount = rem >= target.stockPerDose ? target.stockPerDose : rem;
+      final nextRem = (rem - amount).clamp(0.0, double.infinity);
+      final updatedMed = target.copyWith(remainingStock: nextRem);
+      final updatedList = List<Medication>.from(meds);
+      updatedList[medIdx] = updatedMed;
+      meds = updatedList;
+      deducted = amount;
+
+      if (updatedMed.isOutOfStock) {
+        stockAlert = '${updatedMed.name} stoğu bitti!';
+      } else if (updatedMed.isLowStock) {
+        stockAlert =
+            '${updatedMed.name} stoğu azaldı: ${formatDose(nextRem)} adet kaldı';
+      }
+    }
     current.add(
       TakenRecord(
         medicationId: item.med.id,
@@ -49,6 +84,7 @@ void toggleTaken(
         dose: item.slot.dose,
         unit: item.med.unit,
         time: item.slot.time,
+        deductedStock: deducted,
       ),
     );
   }
@@ -58,7 +94,120 @@ void toggleTaken(
   } else {
     taken[key] = current;
   }
-  onUpdate(data.copyWith(taken: taken));
+  onUpdate(data.copyWith(taken: taken, medications: meds));
+
+  if (stockAlert != null && context != null && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(stockAlert),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+}
+
+Future<void> openRefillStockDialog(
+  BuildContext context,
+  AppData data,
+  DataUpdater onUpdate,
+  Medication med,
+) async {
+  final defaultAdd =
+      (med.totalStock != null && med.totalStock! > 0) ? med.totalStock! : 30.0;
+  final addCtrl = TextEditingController(text: formatDose(defaultAdd));
+  final setCtrl =
+      TextEditingController(text: formatDose(med.effectiveRemaining));
+
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) {
+      var modeAdd = true;
+      return StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          return AlertDialog(
+            title: Text('${med.name} · Stok Yenile'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Mevcut kalan: ${med.stockSummary}',
+                  style: Theme.of(ctx).textTheme.bodyMedium,
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('Stok ekle'),
+                      selected: modeAdd,
+                      onSelected: (_) => setDialogState(() => modeAdd = true),
+                    ),
+                    ChoiceChip(
+                      label: const Text('Kalanı ayarla'),
+                      selected: !modeAdd,
+                      onSelected: (_) => setDialogState(() => modeAdd = false),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: modeAdd ? addCtrl : setCtrl,
+                  autofocus: true,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                  ],
+                  decoration: InputDecoration(
+                    labelText: modeAdd
+                        ? 'Eklenecek miktar (yeni kutu)'
+                        : 'Yeni kalan miktar',
+                    suffixText: 'adet',
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('İptal'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  final raw = (modeAdd ? addCtrl.text : setCtrl.text)
+                      .trim()
+                      .replaceAll(',', '.');
+                  final val = double.tryParse(raw);
+                  if (val == null || val < 0 || (modeAdd && val <= 0)) return;
+                  final nextRemaining =
+                      modeAdd ? med.effectiveRemaining + val : val;
+                  final nextTotal = (med.totalStock == null ||
+                          nextRemaining > med.totalStock!)
+                      ? nextRemaining
+                      : med.totalStock;
+                  final meds = List<Medication>.from(data.medications);
+                  final idx = meds.indexWhere((m) => m.id == med.id);
+                  if (idx >= 0) {
+                    meds[idx] = med.copyWith(
+                      remainingStock: nextRemaining,
+                      totalStock: nextTotal,
+                    );
+                    onUpdate(data.copyWith(medications: meds));
+                  }
+                  Navigator.of(ctx).pop();
+                },
+                child: const Text('Kaydet'),
+              ),
+            ],
+          );
+        },
+      );
+    },
+  );
+  addCtrl.dispose();
+  setCtrl.dispose();
 }
 
 void deleteMedication(
@@ -293,6 +442,8 @@ class TodayScreen extends StatelessWidget {
         .where((item) => takenRecords.any((r) => r.slotKey == item.slotKey))
         .length;
     final progress = items.isEmpty ? 0.0 : takenCount / items.length;
+    final lowStockMeds =
+        data.medications.where((m) => m.needsStockWarning).toList();
 
     return Scaffold(
       appBar: AppBar(
@@ -369,6 +520,10 @@ class TodayScreen extends StatelessWidget {
               ),
             ),
           ),
+          if (lowStockMeds.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            _lowStockBanner(context, lowStockMeds),
+          ],
           const SizedBox(height: 8),
           ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 4),
@@ -529,6 +684,8 @@ class TodayScreen extends StatelessWidget {
                         ),
                         padding: EdgeInsets.zero,
                       ),
+                      if (item.med.hasStock)
+                        _stockChip(context, item.med),
                     ],
                   ),
                   if (item.med.note != null) ...[
@@ -542,18 +699,98 @@ class TodayScreen extends StatelessWidget {
             const SizedBox(width: 8),
             isTaken
                 ? OutlinedButton.icon(
-                    onPressed: () => toggleTaken(data, onUpdate, item),
+                    onPressed: () =>
+                        toggleTaken(data, onUpdate, item, context: context),
                     icon: const Icon(Icons.undo, size: 16),
                     label: const Text('Geri al'),
                   )
                 : FilledButton.icon(
-                    onPressed: () => toggleTaken(data, onUpdate, item),
+                    onPressed: () =>
+                        toggleTaken(data, onUpdate, item, context: context),
                     icon: const Icon(Icons.check, size: 18),
                     label: const Text('İçtim'),
                   ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _lowStockBanner(BuildContext context, List<Medication> meds) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final anyEmpty = meds.any((m) => m.isOutOfStock);
+    final bgColor =
+        anyEmpty ? colorScheme.errorContainer : const Color(0xFFFFF3CD);
+    final fgColor =
+        anyEmpty ? colorScheme.onErrorContainer : const Color(0xFF7A4F01);
+
+    return Card(
+      color: bgColor,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              anyEmpty
+                  ? Icons.error_outline
+                  : Icons.warning_amber_rounded,
+              color: fgColor,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    anyEmpty ? 'Stok Uyarısı' : 'Düşük Stok Uyarısı',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: fgColor,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  for (final m in meds)
+                    Text(
+                      m.isOutOfStock
+                          ? '• ${m.name}: Stok bitti!'
+                          : '• ${m.name}: ${formatDose(m.effectiveRemaining)} adet kaldı',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: fgColor,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _stockChip(BuildContext context, Medication med) {
+    final colorScheme = Theme.of(context).colorScheme;
+    Color? bg;
+    Color? fg;
+    String label;
+    if (med.isOutOfStock) {
+      bg = colorScheme.errorContainer;
+      fg = colorScheme.onErrorContainer;
+      label = 'Stok bitti';
+    } else if (med.isLowStock) {
+      bg = const Color(0xFFFFF3CD);
+      fg = const Color(0xFF7A4F01);
+      label = 'Kalan: ${formatDose(med.effectiveRemaining)} adet';
+    } else {
+      label = 'Kalan: ${med.stockSummary}';
+    }
+    return Chip(
+      visualDensity: VisualDensity.compact,
+      backgroundColor: bg,
+      label: Text(label, style: fg != null ? TextStyle(color: fg) : null),
+      padding: EdgeInsets.zero,
     );
   }
 
@@ -677,6 +914,10 @@ class MedicationsScreen extends StatelessWidget {
                             ),
                           ],
                         ),
+                        if (med.hasStock) ...[
+                          const SizedBox(height: 12),
+                          _stockSection(context, med),
+                        ],
                         const SizedBox(height: 14),
                         Row(
                           children: [
@@ -693,25 +934,38 @@ class MedicationsScreen extends StatelessWidget {
                           ],
                         ),
                         const SizedBox(height: 8),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            TextButton.icon(
-                              onPressed: () => openMedForm(
-                                  context, data, onUpdate, existing: med),
-                              icon: const Icon(Icons.edit_outlined, size: 18),
-                              label: const Text('Düzenle'),
-                            ),
-                            TextButton.icon(
-                              onPressed: () =>
-                                  deleteMedication(context, data, onUpdate, med),
-                              icon: const Icon(Icons.delete_outline, size: 18),
-                              label: const Text('Sil'),
-                              style: TextButton.styleFrom(
-                                foregroundColor: theme.colorScheme.error,
+                        SizedBox(
+                          width: double.infinity,
+                          child: Wrap(
+                            alignment: WrapAlignment.end,
+                            spacing: 4,
+                            children: [
+                              if (med.hasStock)
+                                TextButton.icon(
+                                  onPressed: () => openRefillStockDialog(
+                                      context, data, onUpdate, med),
+                                  icon: const Icon(
+                                      Icons.add_circle_outline,
+                                      size: 18),
+                                  label: const Text('Stok yenile'),
+                                ),
+                              TextButton.icon(
+                                onPressed: () => openMedForm(
+                                    context, data, onUpdate, existing: med),
+                                icon: const Icon(Icons.edit_outlined, size: 18),
+                                label: const Text('Düzenle'),
                               ),
-                            ),
-                          ],
+                              TextButton.icon(
+                                onPressed: () =>
+                                    deleteMedication(context, data, onUpdate, med),
+                                icon: const Icon(Icons.delete_outline, size: 18),
+                                label: const Text('Sil'),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: theme.colorScheme.error,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
@@ -719,6 +973,96 @@ class MedicationsScreen extends StatelessWidget {
                 );
               },
             ),
+    );
+  }
+
+  Widget _stockSection(BuildContext context, Medication med) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final Color barColor;
+    final Color? badgeBg;
+    final Color? badgeFg;
+    final String? badgeText;
+
+    if (med.isOutOfStock) {
+      barColor = colorScheme.error;
+      badgeBg = colorScheme.errorContainer;
+      badgeFg = colorScheme.onErrorContainer;
+      badgeText = 'Stok bitti';
+    } else if (med.isLowStock) {
+      barColor = const Color(0xFFD97706);
+      badgeBg = const Color(0xFFFFF3CD);
+      badgeFg = const Color(0xFF7A4F01);
+      badgeText = 'Stok azaldı';
+    } else {
+      barColor = colorScheme.primary;
+      badgeBg = null;
+      badgeFg = null;
+      badgeText = null;
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.inventory_2_outlined, size: 16, color: barColor),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Kalan: ${med.stockSummary}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (badgeText != null)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: badgeBg,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    badgeText,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: badgeFg,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          LinearProgressIndicator(
+            value: med.stockRatio,
+            minHeight: 6,
+            borderRadius: BorderRadius.circular(6),
+            color: barColor,
+            backgroundColor: barColor.withValues(alpha: 0.15),
+          ),
+          if (med.stockPerDose != 1 || med.lowStockThreshold != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              [
+                'Doz başı ${formatDose(med.stockPerDose)} adet',
+                if (med.lowStockThreshold != null)
+                  'Uyarı: ≤ ${formatDose(med.lowStockThreshold!)} adet',
+              ].join(' · '),
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 

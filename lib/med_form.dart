@@ -52,6 +52,10 @@ class _MedicationFormPageState extends State<MedicationFormPage> {
   late final TextEditingController _unitCtrl;
   late final TextEditingController _noteCtrl;
   late final TextEditingController _voiceTextCtrl;
+  late final TextEditingController _totalStockCtrl;
+  late final TextEditingController _remainingStockCtrl;
+  late final TextEditingController _stockPerDoseCtrl;
+  late final TextEditingController _lowStockCtrl;
   late _GroupDraft _weekday;
   late _GroupDraft _weekend;
   late _GroupDraft _daily;
@@ -71,6 +75,20 @@ class _MedicationFormPageState extends State<MedicationFormPage> {
     );
     _noteCtrl = TextEditingController(text: m?.note ?? '');
     _voiceTextCtrl = TextEditingController(text: m?.voiceText ?? '');
+    _totalStockCtrl = TextEditingController(
+      text: m?.totalStock != null ? formatDose(m!.totalStock!) : '',
+    );
+    _remainingStockCtrl = TextEditingController(
+      text: m?.remainingStock != null ? formatDose(m!.remainingStock!) : '',
+    );
+    _stockPerDoseCtrl = TextEditingController(
+      text: formatDose(m?.stockPerDose ?? 1),
+    );
+    _lowStockCtrl = TextEditingController(
+      text: m?.lowStockThreshold != null
+          ? formatDose(m!.lowStockThreshold!)
+          : (m == null || !m.hasStock ? '5' : ''),
+    );
 
     _weekday = _GroupDraft();
     _weekend = _GroupDraft();
@@ -138,6 +156,10 @@ class _MedicationFormPageState extends State<MedicationFormPage> {
     _unitCtrl.dispose();
     _noteCtrl.dispose();
     _voiceTextCtrl.dispose();
+    _totalStockCtrl.dispose();
+    _remainingStockCtrl.dispose();
+    _stockPerDoseCtrl.dispose();
+    _lowStockCtrl.dispose();
     _weekday.dispose();
     _weekend.dispose();
     _daily.dispose();
@@ -191,6 +213,12 @@ class _MedicationFormPageState extends State<MedicationFormPage> {
     return schedule;
   }
 
+  double? _parseOptionalNumber(String text) {
+    final clean = text.trim().replaceAll(',', '.');
+    if (clean.isEmpty) return null;
+    return double.tryParse(clean);
+  }
+
   void _save() {
     if (!_formKey.currentState!.validate()) return;
     final schedule = _collectSchedule();
@@ -200,6 +228,18 @@ class _MedicationFormPageState extends State<MedicationFormPage> {
       );
       return;
     }
+
+    final parsedTotal = _parseOptionalNumber(_totalStockCtrl.text);
+    final parsedRemaining = _parseOptionalNumber(_remainingStockCtrl.text);
+    final hasStock = parsedTotal != null || parsedRemaining != null;
+    final totalStock = hasStock ? (parsedTotal ?? parsedRemaining) : null;
+    final remainingStock = hasStock ? (parsedRemaining ?? parsedTotal) : null;
+    final parsedPerDose = _parseOptionalNumber(_stockPerDoseCtrl.text);
+    final stockPerDose =
+        (parsedPerDose != null && parsedPerDose > 0) ? parsedPerDose : 1.0;
+    final lowStockThreshold =
+        hasStock ? _parseOptionalNumber(_lowStockCtrl.text) : null;
+
     final med = Medication(
       id: widget.existing?.id ?? DateTime.now().microsecondsSinceEpoch.toString(),
       name: _nameCtrl.text.trim(),
@@ -208,6 +248,10 @@ class _MedicationFormPageState extends State<MedicationFormPage> {
       note: _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim(),
       voiceText:
           _voiceTextCtrl.text.trim().isEmpty ? null : _voiceTextCtrl.text.trim(),
+      totalStock: totalStock,
+      remainingStock: remainingStock,
+      stockPerDose: stockPerDose,
+      lowStockThreshold: lowStockThreshold,
     );
     Navigator.of(context).pop(med);
   }
@@ -399,6 +443,160 @@ class _MedicationFormPageState extends State<MedicationFormPage> {
                 labelText: 'Not (isteğe bağlı)',
                 hintText: 'Örn. yemekten sonra, aç karnına...',
                 border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.inventory_2_outlined,
+                          size: 20,
+                          color: theme.colorScheme.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Stok Takibi (isteğe bağlı)',
+                          style: theme.textTheme.titleSmall,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Toplam ilaç miktarını girersen her "İçtim" işaretinde kalan adet otomatik düşer.',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextFormField(
+                            controller: _totalStockCtrl,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            inputFormatters: [
+                              FilteringTextInputFormatter.allow(
+                                RegExp(r'[0-9.,]'),
+                              ),
+                            ],
+                            decoration: const InputDecoration(
+                              labelText: 'Toplam miktar',
+                              hintText: 'Örn. 30',
+                              suffixText: 'adet',
+                              isDense: true,
+                              border: OutlineInputBorder(),
+                            ),
+                            validator: (v) {
+                              if (v == null || v.trim().isEmpty) return null;
+                              final n = _parseOptionalNumber(v);
+                              if (n == null || n <= 0) {
+                                return 'Geçerli sayı girin';
+                              }
+                              return null;
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextFormField(
+                            controller: _remainingStockCtrl,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            inputFormatters: [
+                              FilteringTextInputFormatter.allow(
+                                RegExp(r'[0-9.,]'),
+                              ),
+                            ],
+                            decoration: const InputDecoration(
+                              labelText: 'Kalan miktar',
+                              hintText: 'Boşsa toplam',
+                              suffixText: 'adet',
+                              isDense: true,
+                              border: OutlineInputBorder(),
+                            ),
+                            validator: (v) {
+                              if (v == null || v.trim().isEmpty) return null;
+                              final n = _parseOptionalNumber(v);
+                              if (n == null || n < 0) {
+                                return 'Geçerli sayı girin';
+                              }
+                              return null;
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextFormField(
+                            controller: _stockPerDoseCtrl,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            inputFormatters: [
+                              FilteringTextInputFormatter.allow(
+                                RegExp(r'[0-9.,]'),
+                              ),
+                            ],
+                            decoration: const InputDecoration(
+                              labelText: 'Her dozda düşen',
+                              hintText: '1',
+                              suffixText: 'adet',
+                              isDense: true,
+                              border: OutlineInputBorder(),
+                            ),
+                            validator: (v) {
+                              if (v == null || v.trim().isEmpty) return null;
+                              final n = _parseOptionalNumber(v);
+                              if (n == null || n <= 0) {
+                                return '0\'dan büyük olmalı';
+                              }
+                              return null;
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextFormField(
+                            controller: _lowStockCtrl,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            inputFormatters: [
+                              FilteringTextInputFormatter.allow(
+                                RegExp(r'[0-9.,]'),
+                              ),
+                            ],
+                            decoration: const InputDecoration(
+                              labelText: 'Uyarı eşiği',
+                              hintText: '5',
+                              suffixText: 'adet',
+                              isDense: true,
+                              border: OutlineInputBorder(),
+                            ),
+                            validator: (v) {
+                              if (v == null || v.trim().isEmpty) return null;
+                              final n = _parseOptionalNumber(v);
+                              if (n == null || n < 0) {
+                                return 'Geçerli sayı girin';
+                              }
+                              return null;
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 16),

@@ -140,6 +140,10 @@ class Medication {
   final Map<int, List<DoseSlot>> schedule;
   final String? note;
   final String? voiceText;
+  final double? totalStock;
+  final double? remainingStock;
+  final double stockPerDose;
+  final double? lowStockThreshold;
 
   Medication({
     required this.id,
@@ -148,7 +152,68 @@ class Medication {
     required this.schedule,
     this.note,
     this.voiceText,
+    this.totalStock,
+    this.remainingStock,
+    this.stockPerDose = 1,
+    this.lowStockThreshold,
   });
+
+  bool get hasStock => totalStock != null || remainingStock != null;
+
+  double get effectiveRemaining => remainingStock ?? totalStock ?? 0;
+
+  double get effectiveTotal => totalStock ?? remainingStock ?? 0;
+
+  double get stockRatio => effectiveTotal > 0
+      ? (effectiveRemaining / effectiveTotal).clamp(0.0, 1.0)
+      : 0.0;
+
+  bool get isOutOfStock => hasStock && effectiveRemaining <= 0;
+
+  bool get isLowStock =>
+      hasStock &&
+      !isOutOfStock &&
+      lowStockThreshold != null &&
+      effectiveRemaining <= lowStockThreshold!;
+
+  bool get needsStockWarning => isOutOfStock || isLowStock;
+
+  String get stockSummary {
+    final rem = formatDose(effectiveRemaining);
+    if (totalStock != null && totalStock! > 0) {
+      return '$rem / ${formatDose(totalStock!)} adet';
+    }
+    return '$rem adet';
+  }
+
+  Medication copyWith({
+    String? id,
+    String? name,
+    String? unit,
+    Map<int, List<DoseSlot>>? schedule,
+    String? note,
+    String? voiceText,
+    double? totalStock,
+    double? remainingStock,
+    double? stockPerDose,
+    double? lowStockThreshold,
+    bool clearStock = false,
+  }) {
+    return Medication(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      unit: unit ?? this.unit,
+      schedule: schedule ?? this.schedule,
+      note: note ?? this.note,
+      voiceText: voiceText ?? this.voiceText,
+      totalStock: clearStock ? null : (totalStock ?? this.totalStock),
+      remainingStock:
+          clearStock ? null : (remainingStock ?? this.remainingStock),
+      stockPerDose: stockPerDose ?? this.stockPerDose,
+      lowStockThreshold:
+          clearStock ? null : (lowStockThreshold ?? this.lowStockThreshold),
+    );
+  }
 
   List<DoseSlot> slotsForWeekday(int weekday) => schedule[weekday] ?? const [];
 
@@ -178,6 +243,10 @@ class Medication {
         ),
         'note': note,
         'voiceText': voiceText,
+        if (totalStock != null) 'totalStock': totalStock,
+        if (remainingStock != null) 'remainingStock': remainingStock,
+        if (stockPerDose != 1) 'stockPerDose': stockPerDose,
+        if (lowStockThreshold != null) 'lowStockThreshold': lowStockThreshold,
       };
 
   factory Medication.fromJson(Map<String, dynamic> json) {
@@ -207,6 +276,11 @@ class Medication {
       });
     }
 
+    final totalStock = (json['totalStock'] as num?)?.toDouble();
+    final remainingStock = (json['remainingStock'] as num?)?.toDouble();
+    final stockPerDose = (json['stockPerDose'] as num?)?.toDouble() ?? 1;
+    final lowStockThreshold = (json['lowStockThreshold'] as num?)?.toDouble();
+
     return Medication(
       id: json['id'] as String,
       name: json['name'] as String,
@@ -214,6 +288,10 @@ class Medication {
       schedule: schedule,
       note: json['note'] as String?,
       voiceText: json['voiceText'] as String?,
+      totalStock: totalStock,
+      remainingStock: remainingStock,
+      stockPerDose: stockPerDose > 0 ? stockPerDose : 1,
+      lowStockThreshold: lowStockThreshold,
     );
   }
 }
@@ -227,6 +305,7 @@ class TakenRecord {
   final double dose;
   final String unit;
   final String? time;
+  final double? deductedStock;
 
   TakenRecord({
     required this.medicationId,
@@ -235,6 +314,7 @@ class TakenRecord {
     required this.dose,
     required this.unit,
     this.time,
+    this.deductedStock,
   });
 
   String get label => doseText(dose, unit);
@@ -246,6 +326,7 @@ class TakenRecord {
         'dose': dose,
         'unit': unit,
         'time': time,
+        if (deductedStock != null) 'deductedStock': deductedStock,
       };
 
   factory TakenRecord.fromJson(Map<String, dynamic> json) => TakenRecord(
@@ -255,6 +336,7 @@ class TakenRecord {
         dose: (json['dose'] as num).toDouble(),
         unit: json['unit'] as String? ?? 'mg',
         time: json['time'] as String?,
+        deductedStock: (json['deductedStock'] as num?)?.toDouble(),
       );
 }
 

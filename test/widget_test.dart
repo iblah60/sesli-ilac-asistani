@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ilac_takip/main.dart';
 import 'package:ilac_takip/med_form.dart';
 import 'package:ilac_takip/models.dart';
+import 'package:ilac_takip/screens.dart';
 
 void main() {
   test('Hafta içi / hafta sonu ve çoklu saat dozları doğru seçilir', () {
@@ -175,5 +176,82 @@ void main() {
       find.widgetWithText(ChoiceChip, 'Hafta içi / Sonu'),
     );
     expect(wwChip.selected, isTrue);
+  });
+
+  test('Stok takibi: içildi işaretlenince düşer, geri alınınca iade edilir ve düşük stok uyarısı verir', () {
+    final date = DateTime(2026, 12, 27);
+    final slot = DoseSlot(time: '08:00', dose: 125);
+    final med = Medication(
+      id: 's1',
+      name: 'Levotiroksin',
+      unit: 'mg',
+      schedule: {7: [slot]},
+      totalStock: 30,
+      remainingStock: 6,
+      stockPerDose: 1,
+      lowStockThreshold: 5,
+    );
+    var data = AppData(medications: [med], taken: const {});
+    final item = ScheduledItem(med: med, slot: slot, date: date);
+
+    expect(med.isLowStock, isFalse);
+    expect(med.stockSummary, '6 / 30 adet');
+
+    // İçildi işaretle -> kalan 5 olur ve düşük stok uyarısı aktifleşir
+    toggleTaken(data, (next) => data = next, item);
+    expect(data.medications.single.effectiveRemaining, 5);
+    expect(data.medications.single.isLowStock, isTrue);
+    expect(data.medications.single.needsStockWarning, isTrue);
+    expect(data.takenOn(date).single.deductedStock, 1);
+
+    // JSON ile kaydedilip geri yüklenince stok bilgileri korunur
+    final restored = AppData.fromJson(data.toJson());
+    expect(restored.medications.single.totalStock, 30);
+    expect(restored.medications.single.remainingStock, 5);
+    expect(restored.medications.single.lowStockThreshold, 5);
+
+    // Geri al -> kalan tekrar 6 olur
+    toggleTaken(data, (next) => data = next, item);
+    expect(data.medications.single.effectiveRemaining, 6);
+    expect(data.medications.single.isLowStock, isFalse);
+    expect(data.takenOn(date), isEmpty);
+  });
+
+  testWidgets('Düşük stok uyarısı Bugün ekranında gösterilir', (tester) async {
+    final now = DateTime.now();
+    final med = Medication(
+      id: 'low1',
+      name: 'B12 Vitamini',
+      unit: 'tablet',
+      schedule: {
+        now.weekday: [DoseSlot(time: '09:00', dose: 1)],
+      },
+      totalStock: 30,
+      remainingStock: 3,
+      stockPerDose: 1,
+      lowStockThreshold: 5,
+    );
+    final data = AppData(
+      medications: [med],
+      taken: const {},
+      onboardingCompleted: true,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TodayScreen(
+          data: data,
+          onUpdate: (_) {},
+          onAdd: () {},
+          onToggleReminders: () {},
+          onOpenPermissions: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Düşük Stok Uyarısı'), findsOneWidget);
+    expect(find.textContaining('B12 Vitamini: 3 adet kaldı'), findsOneWidget);
+    expect(find.text('Kalan: 3 adet'), findsOneWidget);
   });
 }
