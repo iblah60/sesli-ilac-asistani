@@ -1,6 +1,8 @@
 # Sesli İlaç Asistanı (İlaç Takip)
 
-Günlük ilaç, haftaya göre değişen doz, saatli bildirim ve **Türkçe sesli okuma (TTS)** destekli Android uygulaması (Flutter + Kotlin).
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+Günlük ilaç, haftaya göre değişen doz, saatli bildirim ve **Türkçe sesli okuma (TTS)** destekli açık kaynaklı Android uygulaması (Flutter + Kotlin).
 
 ## Özellikler
 - **Bugün Ekranı:** O günün hafta gününe göre içilmesi gereken tüm dozlar (saat + miktar), *"İçtim"* / *"Geri al"* ile günlük ilerleme takibi.
@@ -40,3 +42,7 @@ flutter test
 flutter build apk --release --split-per-abi
 flutter build apk --release
 ```
+
+## Lisans
+
+Bu proje **MIT Lisansı** ile açık kaynak olarak lisanslanmıştır. Ayrıntılar için [LICENSE](LICENSE) dosyasına bakabilirsiniz.
